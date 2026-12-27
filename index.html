@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>防災帖（Bōsai-chō）— 備蓄台帳</title>
+<meta name="description" content="人数と日数から備蓄の必要量を逆算し、充足率・期限・買い足しリストを管理する台帳。">
+<meta name="theme-color" content="#16283f">
+<style>
+:root{
+  --ink:#1c2733; --navy:#16283f; --navy2:#1f3a5c; --paper:#f4f1e8; --surface:#fffdf7;
+  --amber:#d98a06; --amber-bg:#fdf0d5; --red:#b3261e; --red-bg:#fbe9e7;
+  --teal:#0f766e; --teal-bg:#e0f2f0; --muted:#5b6a78; --line:rgba(22,40,63,.16);
+  --r-s:8px; --r-m:12px; --r-l:16px;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);
+  font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;
+  line-height:1.6;font-size:16px}
+button,input,select,textarea{font:inherit}
+button{touch-action:manipulation;cursor:pointer}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px;border-radius:4px}
+.skip{position:absolute;left:-999px}.skip:focus{left:8px;top:8px;background:var(--surface);padding:8px 12px;z-index:9}
+header{background:var(--navy);color:#f2ecdc;padding:20px 16px 0}
+.hwrap{max-width:880px;margin:0 auto;display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+h1{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:34px;margin:0;letter-spacing:.08em;font-weight:600}
+.sub{margin:2px 0 0;color:#c8d4e4;font-size:14px}
+.stripe{height:10px;margin-top:18px;background:repeating-linear-gradient(45deg,var(--amber) 0 16px,var(--navy) 16px 32px)}
+.gauge{margin-left:auto;text-align:center}
+.gauge svg{display:block}
+.gnum{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
+.gcap{font-size:12px;color:#c8d4e4}
+.rank{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:18px;color:#f5c86b}
+main{max-width:880px;margin:0 auto;padding:16px 16px 64px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-l);
+  box-shadow:0 1px 2px rgba(22,40,63,.06),0 8px 24px rgba(22,40,63,.07);padding:16px;margin-bottom:16px}
+h2{font-size:17px;margin:0 0 10px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.seg button{min-height:44px;padding:0 16px;border:0;background:transparent;color:var(--ink)}
+.seg button[aria-pressed="true"]{background:var(--navy);color:#fff;font-weight:700}
+label.lab{font-size:13px;color:var(--muted);display:block;margin-bottom:4px}
+input[type=number],input[type=text],input[type=date],select,textarea{
+  min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-s);
+  background:#fff;color:var(--ink);font-size:16px}
+input[type=number]{width:76px;font-variant-numeric:tabular-nums}
+.btn{min-height:44px;padding:0 18px;border-radius:999px;border:1px solid var(--navy);
+  background:var(--navy);color:#fff;font-weight:700}
+.btn.ghost{background:transparent;color:var(--navy)}
+.btn.small{min-height:44px;padding:0 14px;font-size:14px}
+.catbar{display:grid;grid-template-columns:112px 1fr 52px;gap:10px;align-items:center;margin:6px 0;font-size:14px}
+.bar{height:10px;background:rgba(22,40,63,.1);border-radius:999px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--teal);border-radius:999px;transition:width .3s ease}
+.bar i.low{background:var(--amber)} .bar i.bad{background:var(--red)}
+.pct{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
+.alert{border-radius:var(--r-m);padding:10px 14px;margin:8px 0;font-size:14px}
+.alert.red{background:var(--red-bg);color:var(--red)}
+.alert.amber{background:var(--amber-bg);color:#7a4d00}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.chip{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:transparent}
+.chip[aria-pressed="true"]{background:var(--navy);color:#fff;font-weight:700}
+.item{border-top:1px solid var(--line);padding:12px 0}
+.item:first-of-type{border-top:0}
+.itop{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.iname{font-weight:700}
+.icat{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px}
+.need{margin-left:auto;font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}
+.need b{color:var(--ink)}
+.ibar{margin:8px 0}
+.ictl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.step{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:#fff;font-size:20px;line-height:1}
+.unit{font-size:13px;color:var(--muted)}
+.exp{font-size:13px;font-weight:700}
+.exp.red{color:var(--red)} .exp.amber{color:#7a4d00} .exp.ok{color:var(--teal)}
+.del{margin-left:auto;background:none;border:0;color:var(--muted);min-height:44px;padding:0 8px;text-decoration:underline}
+.empty{color:var(--muted);text-align:center;padding:24px 0}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+textarea{width:100%;min-height:88px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(80px);
+  background:var(--navy);color:#fff;border-radius:999px;padding:10px 18px;display:flex;gap:14px;align-items:center;
+  opacity:0;transition:transform .25s ease,opacity .25s ease;max-width:92vw;z-index:10}
+.toast.show{transform:translateX(-50%);opacity:1}
+.toast button{background:none;border:0;color:#f5c86b;font-weight:700;min-height:44px}
+.note{font-size:13px;color:var(--muted)}
+footer{max-width:880px;margin:0 auto;padding:0 16px 40px;color:var(--muted);font-size:13px}
+@media (max-width:560px){h1{font-size:28px}.gauge{margin-left:0}.catbar{grid-template-columns:96px 1fr 48px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">本文へ</a>
+<header>
+  <div class="hwrap">
+    <div>
+      <h1>防災帖</h1>
+      <p class="sub">BŌSAI-CHŌ — 人数と日数から逆算する備蓄台帳</p>
+      <p class="rank" id="rank"></p>
+    </div>
+    <div class="gauge" role="img" aria-label="備蓄の充足率" id="gaugeWrap">
+      <svg width="132" height="132" viewBox="0 0 132 132" aria-hidden="true">
+        <circle cx="66" cy="66" r="56" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="12"/>
+        <circle id="gaugeArc" cx="66" cy="66" r="56" fill="none" stroke="#f5c86b" stroke-width="12"
+          stroke-linecap="round" stroke-dasharray="351.9" stroke-dashoffset="351.9"
+          transform="rotate(-90 66 66)"/>
+        <text x="66" y="72" text-anchor="middle" fill="#fff" font-size="30" font-weight="700" id="gaugeNum">0%</text>
+        <text x="66" y="92" text-anchor="middle" fill="#c8d4e4" font-size="11">充足率</text>
+      </svg>
+      <div class="gcap" id="gaugeCap"></div>
+    </div>
+  </div>
+  <div class="stripe" aria-hidden="true"></div>
+</header>
+
+<main id="main">
+  <section class="panel" aria-labelledby="h-set">
+    <h2 id="h-set">誰の・何日分を備えるか</h2>
+    <div class="row">
+      <div><span class="lab" id="lab-people">人数</span>
+        <div class="seg" role="group" aria-labelledby="lab-people" id="segPeople"></div></div>
+      <div><span class="lab" id="lab-days">目標日数</span>
+        <div class="seg" role="group" aria-labelledby="lab-days" id="segDays"></div></div>
+      <p class="note" id="daysCover" style="margin:0"></p>
+    </div>
+    <div id="alerts"></div>
+    <div id="catBars" style="margin-top:10px"></div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-list">
+    <h2 id="h-list">備蓄の一覧</h2>
+    <div class="chips" id="filters" role="group" aria-label="絞り込み"></div>
+    <div id="items"></div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn" id="copyShop" type="button">買い足しリストをコピー</button>
+      <button class="btn ghost" id="toggleIO" type="button" aria-expanded="false">書き出し／読み込み</button>
+    </div>
+    <div id="ioBox" hidden style="margin-top:12px">
+      <label class="lab" for="ioText">JSON（書き出しはコピー、読み込みは貼って「読み込む」）</label>
+      <textarea id="ioText"></textarea>
+      <div class="row" style="margin-top:8px">
+        <button class="btn small ghost" id="exportBtn" type="button">書き出す</button>
+        <button class="btn small ghost" id="importBtn" type="button">読み込む</button>
+        <button class="btn small ghost" id="resetBtn" type="button">初期の品目に戻す</button>
+      </div>
+      <p class="note" id="ioMsg" role="status"></p>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-add">
+    <h2 id="h-add">品目を足す</h2>
+    <form id="addForm">
+      <div class="grid2">
+        <div><label class="lab" for="fName">品名（必須）</label><input type="text" id="fName" required maxlength="40" style="width:100%"></div>
+        <div><label class="lab" for="fCat">分類</label><select id="fCat" style="width:100%"></select></div>
+        <div><label class="lab" for="fUnit">単位</label><input type="text" id="fUnit" value="個" maxlength="8" style="width:100%"></div>
+        <div><label class="lab" for="fType">必要量の数え方</label>
+          <select id="fType" style="width:100%">
+            <option value="daily">1人1日あたり</option>
+            <option value="person">1人あたり</option>
+            <option value="fixed">家に固定数</option>
+          </select></div>
+        <div><label class="lab" for="fPer">必要量（上の数え方で）</label><input type="number" id="fPer" value="1" min="0.1" step="0.1" required></div>
+        <div><label class="lab" for="fHave">いまある数</label><input type="number" id="fHave" value="0" min="0" step="1" required></div>
+      </div>
+      <div class="row" style="margin-top:12px"><button class="btn" type="submit">台帳に足す</button>
+      <span class="note" id="addMsg" role="status"></span></div>
+    </form>
+  </section>
+  <p class="note">目安は一般的な備蓄の考え方（飲料水は1人1日3Lなど）をもとにした出発点です。家族の事情に合わせて品目と量を調整してください。記録はこのブラウザの中だけに保存されます。</p>
+</main>
+<footer><a href="https://studysaltmuse.github.io/">Museの工房</a> の作品です。</footer>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+"use strict";
+const KEY="bosai-cho-v1";
+const CATS=["水・食料","トイレ・衛生","灯り・電源","医療・防寒","情報・道具"];
+const PRESETS=[
+ ["飲料水","水・食料","L","daily",3],["主食（レトルトご飯・麺など）","水・食料","食","daily",3],
+ ["おかず（缶詰・レトルト）","水・食料","食","daily",2],["カセットガス","水・食料","本","fixed",3],
+ ["簡易トイレ","トイレ・衛生","回","daily",5],["トイレットペーパー","トイレ・衛生","ロール","daily",0.3],
+ ["ウェットティッシュ","トイレ・衛生","パック","fixed",2],["ゴミ袋（45L）","トイレ・衛生","枚","daily",1],
+ ["懐中電灯・ランタン","灯り・電源","個","fixed",2],["モバイルバッテリー","灯り・電源","個","person",1],
+ ["乾電池","灯り・電源","セット","fixed",4],["充電ケーブル","灯り・電源","本","person",1],
+ ["救急セット","医療・防寒","式","fixed",1],["常備薬","医療・防寒","日分","daily",1],
+ ["マスク","医療・防寒","枚","daily",1],["防寒ブランケット","医療・防寒","枚","person",1],
+ ["携帯ラジオ","情報・道具","台","fixed",1],["現金（小銭を含む封筒）","情報・道具","封筒","fixed",1],
+ ["作業手袋","情報・道具","組","person",1],["養生テープ","情報・道具","巻","fixed",1]
+];
+const RANKS=[[0,"備え見習い"],[30,"備え始め"],[55,"備え上手"],[75,"備えの達人"],[90,"備えの匠"],[100,"備えの守り手"]];
+let uid=1;
+function presetItems(){return PRESETS.map(p=>({id:"p"+(uid++),name:p[0],cat:p[1],unit:p[2],type:p[3],per:p[4],have:0,expiry:""}));}
+function clampNum(v,lo,hi,dflt){const n=Number(v);return Number.isFinite(n)?Math.min(hi,Math.max(lo,n)):dflt;}
+function validDate(s){return typeof s==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!Number.isNaN(Date.parse(s));}
+function sanitize(raw){
+  if(!raw||typeof raw!=="object")return null;
+  const people=[1,2,3,4,5].includes(raw.people)?raw.people:2;
+  const days=[3,5,7].includes(raw.days)?raw.days:3;
+  if(!Array.isArray(raw.items))return null;
+  const seen=new Set(),items=[];
+  for(const it of raw.items.slice(0,200)){
+    if(!it||typeof it!=="object")continue;
+    const name=String(it.name||"").trim().slice(0,40); if(!name)continue;
+    let id=String(it.id||""); if(!id||seen.has(id))id="i"+(uid++)+"_"+items.length;
+    seen.add(id);
+    items.push({id,name,
+      cat:CATS.includes(it.cat)?it.cat:CATS[0],
+      unit:String(it.unit||"個").trim().slice(0,8)||"個",
+      type:["daily","person","fixed"].includes(it.type)?it.type:"fixed",
+      per:clampNum(it.per,0.1,1000,1),
+      have:Math.round(clampNum(it.have,0,100000,0)),
+      expiry:validDate(it.expiry)?it.expiry:""});
+  }
+  return {people,days,items};
+}
+function load(){
+  try{const s=sanitize(JSON.parse(localStorage.getItem(KEY)||"null"));if(s)return s;}catch(e){}
+  return {people:2,days:3,items:presetItems()};
+}
+let state=load();
+let filter="all",lastDeleted=null,toastTimer=0;
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(state));return true;}
+  catch(e){showToast("保存できませんでした。ブラウザの保存領域を確認してください。");return false;}
+}
+function need(it){
+  const base=it.type==="daily"?it.per*state.people*state.days
+    :it.type==="person"?it.per*state.people:it.per;
+  return Math.max(1,Math.ceil(base));
+}
+function ratio(it){return Math.min(1,it.have/need(it));}
+function score(){return state.items.length?state.items.reduce((a,it)=>a+ratio(it),0)/state.items.length:0;}
+function expiryDays(it){
+  if(!it.expiry)return null;
+  const today=new Date();today.setHours(0,0,0,0);
+  return Math.round((Date.parse(it.expiry)-today.getTime())/86400000);
+}
+function esc(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+const $=id=>document.getElementById(id);
+
+function renderSeg(el,values,current,fmt,onPick){
+  el.innerHTML="";
+  for(const v of values){
+    const b=document.createElement("button");b.type="button";b.textContent=fmt(v);
+    b.setAttribute("aria-pressed",String(v===current));
+    b.addEventListener("click",()=>{onPick(v);});
+    el.appendChild(b);
+  }
+}
+function render(){
+  const sc=score(),pct=Math.round(sc*100);
+  $("gaugeNum").textContent=pct+"%";
+  $("gaugeArc").style.strokeDashoffset=String(351.9*(1-sc));
+  $("gaugeWrap").setAttribute("aria-label","備蓄の充足率 "+pct+"パーセント");
+  const done=state.items.filter(it=>ratio(it)>=1).length;
+  $("gaugeCap").textContent=done+" / "+state.items.length+" 品目が充足";
+  let rank=RANKS[0][1];for(const [t,n] of RANKS)if(pct>=t)rank=n;
+  $("rank").textContent="位："+rank;
+  renderSeg($("segPeople"),[1,2,3,4,5],state.people,v=>v+"人",v=>{state.people=v;save();render();});
+  renderSeg($("segDays"),[3,5,7],state.days,v=>v+"日分",v=>{state.days=v;save();render();});
+  const daily=state.items.filter(it=>it.type==="daily"&&it.cat==="水・食料");
+  if(daily.length){
+    const cover=Math.min(...daily.map(it=>it.have/(it.per*state.people)));
+    $("daysCover").textContent="水・食料が持つのは約 "+(Math.floor(cover*10)/10)+" 日分（いちばん少ない品目で計算）";
+  }else $("daysCover").textContent="";
+  // alerts
+  const expired=state.items.filter(it=>{const d=expiryDays(it);return d!==null&&d<0;});
+  const soon=state.items.filter(it=>{const d=expiryDays(it);return d!==null&&d>=0&&d<=90;});
+  let ah="";
+  if(expired.length)ah+='<div class="alert red">期限切れ：'+expired.map(it=>esc(it.name)).join("、")+' — 入れ替えを検討してください。</div>';
+  if(soon.length)ah+='<div class="alert amber">90日以内に期限：'+soon.map(it=>esc(it.name)+"（あと"+expiryDays(it)+"日）").join("、")+' — 普段使いで回して買い足すのがおすすめです。</div>';
+  $("alerts").innerHTML=ah;
+  // category bars
+  $("catBars").innerHTML=CATS.map(cat=>{
+    const list=state.items.filter(it=>it.cat===cat);
+    if(!list.length)return "";
+    const p=Math.round(list.reduce((a,it)=>a+ratio(it),0)/list.length*100);
+    const cls=p>=90?"":p>=50?"low":"bad";
+    return '<div class="catbar"><span>'+cat+'</span><span class="bar"><i class="'+cls+'" style="width:'+p+'%"></i></span><span class="pct">'+p+'%</span></div>';
+  }).join("");
+  // filters
+  const defs=[["all","すべて"],["short","不足"],["expiry","期限が近い"],...CATS.map(c=>[c,c])];
+  $("filters").innerHTML="";
+  for(const [v,label] of defs){
+    const b=document.createElement("button");b.type="button";b.className="chip";b.textContent=label;
+    b.setAttribute("aria-pressed",String(filter===v));
+    b.addEventListener("click",()=>{filter=v;render();});
+    $("filters").appendChild(b);
+  }
+  // items
+  const list=state.items.filter(it=>{
+    if(filter==="all")return true;
+    if(filter==="short")return ratio(it)<1;
+    if(filter==="expiry"){const d=expiryDays(it);return d!==null&&d<=90;}
+    return it.cat===filter;
+  }).sort((a,b)=>ratio(a)-ratio(b)||a.name.localeCompare(b.name,"ja"));
+  const box=$("items");box.innerHTML="";
+  if(!list.length){box.innerHTML='<p class="empty">この絞り込みでは品目がありません。</p>';return;}
+  for(const it of list){
+    const n=need(it),r=ratio(it),p=Math.round(r*100),d=expiryDays(it);
+    const div=document.createElement("div");div.className="item";
+    const expLabel=d===null?'<span class="exp" style="color:var(--muted)">期限 未入力</span>'
+      :d<0?'<span class="exp red">期限切れ（'+Math.abs(d)+'日すぎ）</span>'
+      :d<=90?'<span class="exp amber">期限まであと'+d+'日</span>'
+      :'<span class="exp ok">期限まであと'+d+'日</span>';
+    div.innerHTML=
+      '<div class="itop"><span class="iname">'+esc(it.name)+'</span><span class="icat">'+esc(it.cat)+'</span>'+
+      '<span class="need">必要 <b>'+n+esc(it.unit)+'</b> ／ 不足 <b>'+Math.max(0,n-it.have)+esc(it.unit)+'</b></span></div>'+
+      '<div class="bar ibar"><i class="'+(p>=90?"":p>=50?"low":"bad")+'" style="width:'+p+'%"></i></div>'+
+      '<div class="ictl">'+
+      '<button type="button" class="step" data-act="dec" aria-label="'+esc(it.name)+'を1減らす">−</button>'+
+      '<input type="number" min="0" step="1" value="'+it.have+'" aria-label="'+esc(it.name)+'の現在の数">'+
+      '<span class="unit">'+esc(it.unit)+'（'+p+'%）</span>'+
+      '<button type="button" class="step" data-act="inc" aria-label="'+esc(it.name)+'を1増やす">＋</button>'+
+      '<label class="unit">期限 <input type="date" value="'+it.expiry+'" aria-label="'+esc(it.name)+'の期限"></label>'+
+      expLabel+
+      '<button type="button" class="del" data-act="del">削除</button></div>';
+    div.querySelector('[data-act="inc"]').addEventListener("click",()=>{it.have=Math.min(100000,it.have+1);save();render();});
+    div.querySelector('[data-act="dec"]').addEventListener("click",()=>{it.have=Math.max(0,it.have-1);save();render();});
+    div.querySelector('input[type="number"]').addEventListener("change",e=>{
+      it.have=Math.round(clampNum(e.target.value,0,100000,it.have));save();render();});
+    div.querySelector('input[type="date"]').addEventListener("change",e=>{
+      it.expiry=validDate(e.target.value)?e.target.value:"";save();render();});
+    div.querySelector('[data-act="del"]').addEventListener("click",()=>{
+      lastDeleted={item:it,index:state.items.indexOf(it)};
+      state.items=state.items.filter(x=>x!==it);save();render();
+      showToast("「"+it.name+"」を削除しました。",true);
+    });
+    box.appendChild(div);
+  }
+}
+function showToast(msg,undo){
+  const t=$("toast");t.innerHTML="";
+  const s=document.createElement("span");s.textContent=msg;t.appendChild(s);
+  if(undo&&lastDeleted){
+    const b=document.createElement("button");b.type="button";b.textContent="元に戻す";
+    b.addEventListener("click",()=>{
+      state.items.splice(Math.min(lastDeleted.index,state.items.length),0,lastDeleted.item);
+      lastDeleted=null;save();render();hideToast();
+    });
+    t.appendChild(b);
+  }
+  t.classList.add("show");
+  clearTimeout(toastTimer);toastTimer=setTimeout(hideToast,6000);
+}
+function hideToast(){$("toast").classList.remove("show");}
+$("copyShop").addEventListener("click",async()=>{
+  const short=state.items.filter(it=>ratio(it)<1)
+    .sort((a,b)=>ratio(a)-ratio(b));
+  const text=short.length
+    ?"防災帖 買い足しリスト（"+state.people+"人・"+state.days+"日分）\n"+
+      short.map(it=>"・"+it.name+" あと"+(need(it)-it.have)+it.unit+"（いま"+it.have+"/"+need(it)+"）").join("\n")
+    :"防災帖：不足はありません（"+state.people+"人・"+state.days+"日分が充足）";
+  try{await navigator.clipboard.writeText(text);showToast("買い足しリストをコピーしました。");}
+  catch(e){$("ioBox").hidden=false;$("ioText").value=text;$("ioMsg").textContent="コピーできなかったので、ここに表示しました。";}
+});
+$("toggleIO").addEventListener("click",()=>{
+  const box=$("ioBox");box.hidden=!box.hidden;
+  $("toggleIO").setAttribute("aria-expanded",String(!box.hidden));
+});
+$("exportBtn").addEventListener("click",()=>{
+  $("ioText").value=JSON.stringify(state,null,2);
+  $("ioMsg").textContent="書き出しました。コピーして保管してください。";
+});
+$("importBtn").addEventListener("click",()=>{
+  try{
+    const s=sanitize(JSON.parse($("ioText").value));
+    if(!s){$("ioMsg").textContent="読み込めませんでした。JSONの形を確認してください。";return;}
+    state=s;save();render();$("ioMsg").textContent="読み込みました（"+s.items.length+"品目）。";
+  }catch(e){$("ioMsg").textContent="読み込めませんでした。JSONの形を確認してください。";}
+});
+$("resetBtn").addEventListener("click",()=>{
+  state={people:state.people,days:state.days,items:presetItems()};
+  save();render();$("ioMsg").textContent="初期の品目に戻しました。";
+});
+const fCat=$("fCat");
+for(const c of CATS){const o=document.createElement("option");o.value=c;o.textContent=c;fCat.appendChild(o);}
+$("addForm").addEventListener("submit",e=>{
+  e.preventDefault();
+  const name=$("fName").value.trim();
+  if(!name){$("addMsg").textContent="品名を入れてください。";return;}
+  state.items.push({id:"i"+Date.now()+"_"+(uid++),name:name.slice(0,40),cat:fCat.value,
+    unit:($("fUnit").value.trim()||"個").slice(0,8),type:$("fType").value,
+    per:clampNum($("fPer").value,0.1,1000,1),
+    have:Math.round(clampNum($("fHave").value,0,100000,0)),expiry:""});
+  save();render();e.target.reset();$("fUnit").value="個";$("fPer").value="1";$("fHave").value="0";
+  $("addMsg").textContent="「"+name+"」を足しました。";
+});
+render();
+</script>
+<script src="https://studysaltmuse.github.io/rating.js" defer></script>
+</body>
+</html>
