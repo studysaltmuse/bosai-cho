@@ -74,6 +74,7 @@ input[type=number]{width:76px;font-variant-numeric:tabular-nums}
 .unit{font-size:13px;color:var(--muted)}
 .exp{font-size:13px;font-weight:700}
 .exp.red{color:var(--red)} .exp.amber{color:#7a4d00} .exp.ok{color:var(--teal)}
+.replace{min-height:44px;padding:0 12px;border-radius:999px;border:1px solid var(--red);background:#fff;color:var(--red);font-weight:700;font-size:14px}
 .del{margin-left:auto;background:none;border:0;color:var(--muted);min-height:44px;padding:0 8px;text-decoration:underline}
 .empty{color:var(--muted);text-align:center;padding:24px 0}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
@@ -278,7 +279,8 @@ function load(){
   return {people:2,days:3,items:presetItems(),bag:presetBag(),lastChecked:"",checkCount:0};
 }
 let state=load();
-let filter="all",lastDeleted=null,toastTimer=0;
+let filter="all",lastUndo=null,toastTimer=0;
+function snapshotUndo(){lastUndo=JSON.stringify(state);}
 function save(){
   try{localStorage.setItem(KEY,JSON.stringify(state));return true;}
   catch(e){showToast("保存できませんでした。ブラウザの保存領域を確認してください。");return false;}
@@ -288,7 +290,10 @@ function need(it){
     :it.type==="person"?it.per*state.people:it.per;
   return Math.max(1,Math.ceil(base));
 }
-function ratio(it){return Math.min(1,it.have/need(it));}
+function isExpired(it){const d=daysUntil(it.expiry);return d!==null&&d<0;}
+/* 期限切れの在庫は備えとして数えない（充足率・持つ日数・買い足しの全てで共通） */
+function effectiveHave(it){return isExpired(it)?0:it.have;}
+function ratio(it){return Math.min(1,effectiveHave(it)/need(it));}
 function score(){return state.items.length?state.items.reduce((a,it)=>a+ratio(it),0)/state.items.length:0;}
 function expiryDays(it){return daysUntil(it.expiry);}
 function esc(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
@@ -316,7 +321,7 @@ function render(){
   renderSeg($("segDays"),[3,5,7],state.days,v=>v+"日分",v=>{state.days=v;save();render();});
   const daily=state.items.filter(it=>it.type==="daily"&&it.cat==="水・食料");
   if(daily.length){
-    const cover=Math.min(...daily.map(it=>it.have/(it.per*state.people)));
+    const cover=Math.min(...daily.map(it=>effectiveHave(it)/(it.per*state.people)));
     $("daysCover").textContent="水・食料が持つのは約 "+(Math.floor(cover*10)/10)+" 日分（いちばん少ない品目で計算）";
   }else $("daysCover").textContent="";
   // alerts
@@ -362,7 +367,7 @@ function render(){
       :'<span class="exp ok">期限まであと'+d+'日</span>';
     div.innerHTML=
       '<div class="itop"><span class="iname">'+esc(it.name)+'</span><span class="icat">'+esc(it.cat)+'</span>'+
-      '<span class="need">必要 <b>'+n+esc(it.unit)+'</b> ／ 不足 <b>'+Math.max(0,n-it.have)+esc(it.unit)+'</b></span></div>'+
+      '<span class="need">必要 <b>'+n+esc(it.unit)+'</b> ／ 不足 <b>'+Math.max(0,n-effectiveHave(it))+esc(it.unit)+'</b></span></div>'+
       '<div class="bar ibar"><i class="'+(p>=90?"":p>=50?"low":"bad")+'" style="width:'+p+'%"></i></div>'+
       '<div class="ictl">'+
       '<button type="button" class="step" data-act="dec" aria-label="'+esc(it.name)+'を1減らす">−</button>'+
@@ -371,15 +376,31 @@ function render(){
       '<button type="button" class="step" data-act="inc" aria-label="'+esc(it.name)+'を1増やす">＋</button>'+
       '<label class="unit">期限 <input type="date" value="'+it.expiry+'" aria-label="'+esc(it.name)+'の期限"></label>'+
       expLabel+
+      (d!==null&&d<0&&it.have>0?'<span class="exp red">期限切れ分は充足に数えていません</span>'+
+        '<button type="button" class="replace" data-act="replaced">入れ替え済みにする</button>'+
+        '<button type="button" class="replace" data-act="discard">期限切れ分を引く</button>':'')+
       '<button type="button" class="del" data-act="del">削除</button></div>';
-    div.querySelector('[data-act="inc"]').addEventListener("click",()=>{it.have=Math.min(100000,it.have+1);save();render();});
-    div.querySelector('[data-act="dec"]').addEventListener("click",()=>{it.have=Math.max(0,it.have-1);save();render();});
+    const refocus=act=>{const el=document.querySelector('[data-item="'+CSS.escape(it.id)+'"] [data-act="'+act+'"]');if(el)el.focus();};
+    div.dataset.item=it.id;
+    div.querySelector('[data-act="inc"]').addEventListener("click",()=>{it.have=Math.min(100000,it.have+1);save();render();refocus("inc");});
+    div.querySelector('[data-act="dec"]').addEventListener("click",()=>{it.have=Math.max(0,it.have-1);save();render();refocus("dec");});
+    const replacedBtn=div.querySelector('[data-act="replaced"]');
+    if(replacedBtn)replacedBtn.addEventListener("click",()=>{
+      snapshotUndo();it.expiry="";save();render();
+      const date=document.querySelector('[data-item="'+CSS.escape(it.id)+'"] input[type="date"]');if(date)date.focus();
+      showToast("「"+it.name+"」を入れ替え済みにしました。新しい期限を入れてください。",true);
+    });
+    const discardBtn=div.querySelector('[data-act="discard"]');
+    if(discardBtn)discardBtn.addEventListener("click",()=>{
+      snapshotUndo();const gone=it.have;it.have=0;it.expiry="";save();render();
+      showToast("「"+it.name+"」の期限切れ "+gone+it.unit+" を引きました。",true);
+    });
     div.querySelector('input[type="number"]').addEventListener("change",e=>{
       it.have=Math.round(clampNum(e.target.value,0,100000,it.have));save();render();});
     div.querySelector('input[type="date"]').addEventListener("change",e=>{
       it.expiry=validDate(e.target.value)?e.target.value:"";save();render();});
     div.querySelector('[data-act="del"]').addEventListener("click",()=>{
-      lastDeleted={item:it,index:state.items.indexOf(it)};
+      snapshotUndo();
       state.items=state.items.filter(x=>x!==it);save();render();
       showToast("「"+it.name+"」を削除しました。",true);
     });
@@ -429,7 +450,7 @@ function renderBag(){
     del.setAttribute("aria-label",b.name+"を袋のリストから外す");
     del.addEventListener("click",e=>{
       e.preventDefault();
-      lastDeleted={bagItem:b,index:state.bag.indexOf(b)};
+      snapshotUndo();
       state.bag=state.bag.filter(x=>x!==b);save();render();
       showToast("「"+b.name+"」を袋のリストから外しました。",true);
     });
@@ -440,12 +461,12 @@ function renderBag(){
 function showToast(msg,undo){
   const t=$("toast");t.innerHTML="";
   const s=document.createElement("span");s.textContent=msg;t.appendChild(s);
-  if(undo&&lastDeleted){
+  if(undo&&lastUndo){
     const b=document.createElement("button");b.type="button";b.textContent="元に戻す";
     b.addEventListener("click",()=>{
-      if(lastDeleted.bagItem)state.bag.splice(Math.min(lastDeleted.index,state.bag.length),0,lastDeleted.bagItem);
-      else state.items.splice(Math.min(lastDeleted.index,state.items.length),0,lastDeleted.item);
-      lastDeleted=null;save();render();hideToast();
+      const restored=sanitize(JSON.parse(lastUndo));
+      if(restored)state=restored;
+      lastUndo=null;save();render();hideToast();
     });
     t.appendChild(b);
   }
@@ -458,10 +479,15 @@ $("copyShop").addEventListener("click",async()=>{
     .sort((a,b)=>ratio(a)-ratio(b));
   const unchecked=state.bag.filter(b=>!b.done);
   const bagText=unchecked.length?"\n持ち出し袋 未確認："+unchecked.map(b=>b.name).join("、"):"\n持ち出し袋：全て確認済み";
+  const soon=state.items.filter(it=>{const d=expiryDays(it);return d!==null&&d>=0&&d<=90;})
+    .sort((a,b)=>expiryDays(a)-expiryDays(b));
+  const soonText=soon.length?"\n期限が近い（90日以内・入れ替え候補）："+
+    soon.map(it=>"・"+it.name+" あと"+expiryDays(it)+"日（"+it.expiry+"）").join("\n"):"";
   const text=(short.length
     ?"防災帖 買い足しリスト（"+state.people+"人・"+state.days+"日分）\n"+
-      short.map(it=>"・"+it.name+" あと"+(need(it)-it.have)+it.unit+"（いま"+it.have+"/"+need(it)+"）").join("\n")
-    :"防災帖：不足はありません（"+state.people+"人・"+state.days+"日分が充足）")+bagText;
+      short.map(it=>"・"+it.name+" あと"+(need(it)-effectiveHave(it))+it.unit+
+        "（有効"+effectiveHave(it)+"/"+need(it)+(isExpired(it)&&it.have>0?"、期限切れ"+it.have+it.unit+"を除く":"")+"）").join("\n")
+    :"防災帖：不足はありません（"+state.people+"人・"+state.days+"日分が充足）")+soonText+bagText;
   try{await navigator.clipboard.writeText(text);showToast("買い足しリストをコピーしました。");}
   catch(e){$("ioBox").hidden=false;$("ioText").value=text;$("ioMsg").textContent="コピーできなかったので、ここに表示しました。";}
 });
@@ -477,12 +503,14 @@ $("importBtn").addEventListener("click",()=>{
   try{
     const s=sanitize(JSON.parse($("ioText").value));
     if(!s){$("ioMsg").textContent="読み込めませんでした。JSONの形を確認してください。";return;}
-    state=s;save();render();$("ioMsg").textContent="読み込みました（"+s.items.length+"品目）。";
+    snapshotUndo();state=s;save();render();$("ioMsg").textContent="読み込みました（"+s.items.length+"品目）。";
+    showToast("読み込みました。",true);
   }catch(e){$("ioMsg").textContent="読み込めませんでした。JSONの形を確認してください。";}
 });
 $("resetBtn").addEventListener("click",()=>{
+  snapshotUndo();
   state={people:state.people,days:state.days,items:presetItems(),bag:state.bag,lastChecked:state.lastChecked,checkCount:state.checkCount};
-  save();render();$("ioMsg").textContent="初期の品目に戻しました。";
+  save();render();$("ioMsg").textContent="初期の品目に戻しました。";showToast("初期の品目に戻しました。",true);
 });
 const fCat=$("fCat");
 for(const c of CATS){const o=document.createElement("option");o.value=c;o.textContent=c;fCat.appendChild(o);}
