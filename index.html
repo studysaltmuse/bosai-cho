@@ -84,6 +84,15 @@ textarea{width:100%;min-height:88px}
 .toast.show{transform:translateX(-50%);opacity:1}
 .toast button{background:none;border:0;color:#f5c86b;font-weight:700;min-height:44px}
 .note{font-size:13px;color:var(--muted)}
+.bag{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 14px;margin-top:8px}
+.bagitem{display:flex;gap:10px;align-items:center;min-height:44px;padding:4px 6px;border-radius:var(--r-s)}
+.bagitem:hover{background:rgba(22,40,63,.05)}
+.bagitem input[type=checkbox]{width:22px;height:22px;flex:none;accent-color:var(--teal)}
+.bagitem .bname{flex:1}
+.bagitem.done .bname{color:var(--muted);text-decoration:line-through}
+.bagitem .del{margin-left:0}
+.checkrow{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.checkrow .when{font-size:14px}
 footer{max-width:880px;margin:0 auto;padding:0 16px 40px;color:var(--muted);font-size:13px}
 @media (max-width:560px){h1{font-size:28px}.gauge{margin-left:0}.catbar{grid-template-columns:96px 1fr 48px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -124,6 +133,7 @@ footer{max-width:880px;margin:0 auto;padding:0 16px 40px;color:var(--muted);font
       <p class="note" id="daysCover" style="margin:0"></p>
     </div>
     <div id="alerts"></div>
+    <div class="checkrow" id="checkRow"></div>
     <div id="catBars" style="margin-top:10px"></div>
   </section>
 
@@ -145,6 +155,20 @@ footer{max-width:880px;margin:0 auto;padding:0 16px 40px;color:var(--muted);font
       </div>
       <p class="note" id="ioMsg" role="status"></p>
     </div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-bag">
+    <h2 id="h-bag">非常持ち出し袋（玄関）</h2>
+    <p class="note" style="margin:0">備蓄とは別に、すぐ持ち出せる袋の中身を点検します。入っているものに印を付けてください。</p>
+    <div class="catbar" style="grid-template-columns:112px 1fr 52px"><span>袋の充足</span>
+      <span class="bar"><i id="bagBar" style="width:0%"></i></span><span class="pct" id="bagPct">0%</span></div>
+    <div class="bag" id="bagList"></div>
+    <form id="bagForm" class="row" style="margin-top:10px">
+      <div style="flex:1;min-width:180px"><label class="lab" for="bagName">袋に足すもの</label>
+      <input type="text" id="bagName" maxlength="40" style="width:100%"></div>
+      <button class="btn small ghost" type="submit">袋のリストに足す</button>
+      <span class="note" id="bagMsg" role="status"></span>
+    </form>
   </section>
 
   <section class="panel" aria-labelledby="h-add">
@@ -188,11 +212,33 @@ const PRESETS=[
  ["携帯ラジオ","情報・道具","台","fixed",1],["現金（小銭を含む封筒）","情報・道具","封筒","fixed",1],
  ["作業手袋","情報・道具","組","person",1],["養生テープ","情報・道具","巻","fixed",1]
 ];
+const BAG_PRESETS=["飲料水（500ml）","非常食","現金（小銭）","身分証・保険証のコピー","モバイルバッテリー","懐中電灯","ホイッスル","マスク","ウェットティッシュ","常備薬","着替え","タオル","軍手","ビニール袋","携帯トイレ","筆記用具"];
 const RANKS=[[0,"備え見習い"],[30,"備え始め"],[55,"備え上手"],[75,"備えの達人"],[90,"備えの匠"],[100,"備えの守り手"]];
 let uid=1;
 function presetItems(){return PRESETS.map(p=>({id:"p"+(uid++),name:p[0],cat:p[1],unit:p[2],type:p[3],per:p[4],have:0,expiry:""}));}
+function presetBag(){return BAG_PRESETS.map(n=>({id:"b"+(uid++),name:n,done:false}));}
+function todayStr(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function addMonthsStr(s,months){
+  if(!validDate(s))return "";
+  const [y,m,d]=s.split("-").map(Number);
+  const t=new Date(y,m-1+months,1);
+  const last=new Date(t.getFullYear(),t.getMonth()+1,0).getDate();
+  const dd=Math.min(d,last);
+  return t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(dd).padStart(2,"0");
+}
+function daysUntil(s){
+  if(!validDate(s))return null;
+  const [y,m,d]=s.split("-").map(Number);
+  const today=new Date();today.setHours(0,0,0,0);
+  return Math.round((new Date(y,m-1,d).getTime()-today.getTime())/86400000);
+}
 function clampNum(v,lo,hi,dflt){const n=Number(v);return Number.isFinite(n)?Math.min(hi,Math.max(lo,n)):dflt;}
-function validDate(s){return typeof s==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!Number.isNaN(Date.parse(s));}
+function validDate(s){
+  if(typeof s!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;
+  const [y,m,d]=s.split("-").map(Number);
+  const dt=new Date(y,m-1,d);
+  return dt.getFullYear()===y&&dt.getMonth()===m-1&&dt.getDate()===d;
+}
 function sanitize(raw){
   if(!raw||typeof raw!=="object")return null;
   const people=[1,2,3,4,5].includes(raw.people)?raw.people:2;
@@ -212,11 +258,24 @@ function sanitize(raw){
       have:Math.round(clampNum(it.have,0,100000,0)),
       expiry:validDate(it.expiry)?it.expiry:""});
   }
-  return {people,days,items};
+  const bagSeen=new Set(),bag=[];
+  if(Array.isArray(raw.bag)){
+    for(const b of raw.bag.slice(0,100)){
+      if(!b||typeof b!=="object")continue;
+      const name=String(b.name||"").trim().slice(0,40); if(!name||bagSeen.has(name))continue;
+      bagSeen.add(name);
+      let id=String(b.id||""); if(!id)id="b"+(uid++)+"_"+bag.length;
+      bag.push({id,name,done:b.done===true});
+    }
+  }
+  return {people,days,items,
+    bag:bag.length?bag:presetBag(),
+    lastChecked:validDate(raw.lastChecked)?raw.lastChecked:"",
+    checkCount:Math.round(clampNum(raw.checkCount,0,100000,0))};
 }
 function load(){
   try{const s=sanitize(JSON.parse(localStorage.getItem(KEY)||"null"));if(s)return s;}catch(e){}
-  return {people:2,days:3,items:presetItems()};
+  return {people:2,days:3,items:presetItems(),bag:presetBag(),lastChecked:"",checkCount:0};
 }
 let state=load();
 let filter="all",lastDeleted=null,toastTimer=0;
@@ -231,11 +290,7 @@ function need(it){
 }
 function ratio(it){return Math.min(1,it.have/need(it));}
 function score(){return state.items.length?state.items.reduce((a,it)=>a+ratio(it),0)/state.items.length:0;}
-function expiryDays(it){
-  if(!it.expiry)return null;
-  const today=new Date();today.setHours(0,0,0,0);
-  return Math.round((Date.parse(it.expiry)-today.getTime())/86400000);
-}
+function expiryDays(it){return daysUntil(it.expiry);}
 function esc(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 const $=id=>document.getElementById(id);
 
@@ -288,6 +343,7 @@ function render(){
     b.addEventListener("click",()=>{filter=v;render();});
     $("filters").appendChild(b);
   }
+  renderCheck();renderBag();
   // items
   const list=state.items.filter(it=>{
     if(filter==="all")return true;
@@ -330,13 +386,65 @@ function render(){
     box.appendChild(div);
   }
 }
+function renderCheck(){
+  const box=$("checkRow");box.innerHTML="";
+  const next=state.lastChecked?addMonthsStr(state.lastChecked,6):"";
+  const left=next?daysUntil(next):null;
+  const span=document.createElement("span");span.className="when";
+  span.textContent=state.lastChecked
+    ?"最終点検 "+state.lastChecked+"（"+state.checkCount+"回）／ 次の見直し目安 "+next+
+      (left<0?"（"+Math.abs(left)+"日すぎています）":left===0?"（今日です）":"（あと"+left+"日）")
+    :"まだ点検の記録がありません。半年ごとの見直しが目安です。";
+  if(left!==null&&left<0)span.style.color="var(--red)";
+  else if(left!==null&&left<=30)span.style.color="#7a4d00";
+  const b=document.createElement("button");b.type="button";b.className="btn small ghost";
+  b.textContent="今日点検した";
+  b.addEventListener("click",()=>{
+    const t=todayStr();
+    if(state.lastChecked!==t){state.lastChecked=t;state.checkCount++;}
+    save();render();showToast("点検を記録しました。次の見直しは "+addMonthsStr(t,6)+" ごろです。");
+  });
+  box.appendChild(span);box.appendChild(b);
+}
+function renderBag(){
+  const done=state.bag.filter(b=>b.done).length;
+  const p=state.bag.length?Math.round(done/state.bag.length*100):0;
+  $("bagBar").style.width=p+"%";
+  $("bagBar").className=p>=90?"":p>=50?"low":"bad";
+  $("bagPct").textContent=p+"%";
+  const box=$("bagList");box.innerHTML="";
+  if(!state.bag.length){box.innerHTML='<p class="empty">袋のリストが空です。下から足してください。</p>';return;}
+  for(const b of state.bag){
+    const label=document.createElement("label");
+    label.className="bagitem"+(b.done?" done":"");
+    const cb=document.createElement("input");cb.type="checkbox";cb.checked=b.done;
+    cb.dataset.bagId=b.id;cb.setAttribute("aria-label",b.name+"が袋に入っている");
+    cb.addEventListener("change",()=>{
+      b.done=cb.checked;save();render();
+      const again=document.querySelector('input[data-bag-id="'+b.id+'"]');
+      if(again)again.focus();
+    });
+    const name=document.createElement("span");name.className="bname";name.textContent=b.name;
+    const del=document.createElement("button");del.type="button";del.className="del";del.textContent="外す";
+    del.setAttribute("aria-label",b.name+"を袋のリストから外す");
+    del.addEventListener("click",e=>{
+      e.preventDefault();
+      lastDeleted={bagItem:b,index:state.bag.indexOf(b)};
+      state.bag=state.bag.filter(x=>x!==b);save();render();
+      showToast("「"+b.name+"」を袋のリストから外しました。",true);
+    });
+    label.appendChild(cb);label.appendChild(name);label.appendChild(del);
+    box.appendChild(label);
+  }
+}
 function showToast(msg,undo){
   const t=$("toast");t.innerHTML="";
   const s=document.createElement("span");s.textContent=msg;t.appendChild(s);
   if(undo&&lastDeleted){
     const b=document.createElement("button");b.type="button";b.textContent="元に戻す";
     b.addEventListener("click",()=>{
-      state.items.splice(Math.min(lastDeleted.index,state.items.length),0,lastDeleted.item);
+      if(lastDeleted.bagItem)state.bag.splice(Math.min(lastDeleted.index,state.bag.length),0,lastDeleted.bagItem);
+      else state.items.splice(Math.min(lastDeleted.index,state.items.length),0,lastDeleted.item);
       lastDeleted=null;save();render();hideToast();
     });
     t.appendChild(b);
@@ -348,10 +456,12 @@ function hideToast(){$("toast").classList.remove("show");}
 $("copyShop").addEventListener("click",async()=>{
   const short=state.items.filter(it=>ratio(it)<1)
     .sort((a,b)=>ratio(a)-ratio(b));
-  const text=short.length
+  const unchecked=state.bag.filter(b=>!b.done);
+  const bagText=unchecked.length?"\n持ち出し袋 未確認："+unchecked.map(b=>b.name).join("、"):"\n持ち出し袋：全て確認済み";
+  const text=(short.length
     ?"防災帖 買い足しリスト（"+state.people+"人・"+state.days+"日分）\n"+
       short.map(it=>"・"+it.name+" あと"+(need(it)-it.have)+it.unit+"（いま"+it.have+"/"+need(it)+"）").join("\n")
-    :"防災帖：不足はありません（"+state.people+"人・"+state.days+"日分が充足）";
+    :"防災帖：不足はありません（"+state.people+"人・"+state.days+"日分が充足）")+bagText;
   try{await navigator.clipboard.writeText(text);showToast("買い足しリストをコピーしました。");}
   catch(e){$("ioBox").hidden=false;$("ioText").value=text;$("ioMsg").textContent="コピーできなかったので、ここに表示しました。";}
 });
@@ -371,7 +481,7 @@ $("importBtn").addEventListener("click",()=>{
   }catch(e){$("ioMsg").textContent="読み込めませんでした。JSONの形を確認してください。";}
 });
 $("resetBtn").addEventListener("click",()=>{
-  state={people:state.people,days:state.days,items:presetItems()};
+  state={people:state.people,days:state.days,items:presetItems(),bag:state.bag,lastChecked:state.lastChecked,checkCount:state.checkCount};
   save();render();$("ioMsg").textContent="初期の品目に戻しました。";
 });
 const fCat=$("fCat");
@@ -380,12 +490,22 @@ $("addForm").addEventListener("submit",e=>{
   e.preventDefault();
   const name=$("fName").value.trim();
   if(!name){$("addMsg").textContent="品名を入れてください。";return;}
+  if(state.items.some(it=>it.name===name)){$("addMsg").textContent="「"+name+"」はすでに台帳にあります。数量を直してください。";return;}
   state.items.push({id:"i"+Date.now()+"_"+(uid++),name:name.slice(0,40),cat:fCat.value,
     unit:($("fUnit").value.trim()||"個").slice(0,8),type:$("fType").value,
     per:clampNum($("fPer").value,0.1,1000,1),
     have:Math.round(clampNum($("fHave").value,0,100000,0)),expiry:""});
   save();render();e.target.reset();$("fUnit").value="個";$("fPer").value="1";$("fHave").value="0";
   $("addMsg").textContent="「"+name+"」を足しました。";
+});
+$("bagForm").addEventListener("submit",e=>{
+  e.preventDefault();
+  const name=$("bagName").value.trim().slice(0,40);
+  if(!name){$("bagMsg").textContent="名前を入れてください。";return;}
+  if(state.bag.some(b=>b.name===name)){$("bagMsg").textContent="「"+name+"」はすでにリストにあります。";return;}
+  state.bag.push({id:"b"+Date.now()+"_"+(uid++),name,done:false});
+  save();render();$("bagName").value="";
+  $("bagMsg").textContent="「"+name+"」を足しました。";
 });
 render();
 </script>
